@@ -81,6 +81,17 @@ android {
         }
     }
 
+    // Explicitly select the restored Prime Lab key instead of AGP's default debug key.
+    signingConfigs {
+        primeLab {
+            storeFile file(new File(System.getenv("HOME") ?: System.getProperty("user.home"), ".android/debug.keystore"))
+            storeType "JKS"
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
@@ -122,8 +133,8 @@ android {
             resValue "string", "app_label", "Prime Moonlight Lab E02"
             resValue "string", "app_label_root", "Prime Moonlight Lab E02 (Root)"
 
-            // Experimental local-use APK, signed using the build runner debug key.
-            signingConfig signingConfigs.debug
+            // Stable test signing identity for in-place Prime Lab updates.
+            signingConfig signingConfigs.primeLab
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
