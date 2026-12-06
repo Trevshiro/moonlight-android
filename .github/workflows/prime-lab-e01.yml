@@ -25,7 +25,20 @@ jobs:
       - name: Install upstream SDK and NDK
         shell: bash
         run: |
-          sdkmanager --install "platforms;android-37" "ndk;29.0.14206865"
+          set -euo pipefail
+          sdkmanager --list --channel=3 > sdk-packages.txt
+          echo "Available API 37 platforms and requested NDK:"
+          grep -E 'platforms;android-37|ndk;29\.0\.14206865' sdk-packages.txt || true
+          if grep -Eq '^[[:space:]]*platforms;android-37[[:space:]]*\|' sdk-packages.txt; then
+            platform="platforms;android-37"
+          elif grep -Eq '^[[:space:]]*platforms;android-37\.0[[:space:]]*\|' sdk-packages.txt; then
+            platform="platforms;android-37.0"
+          else
+            echo "::error::Neither API 37 platform package is available"
+            exit 1
+          fi
+          sdkmanager --install --channel=3 "$platform" "ndk;29.0.14206865"
+          ls -la "$ANDROID_HOME/platforms"
       - name: Build experimental non-root APK
         run: bash gradlew --no-daemon :app:assembleNonRootRelease
       - name: Verify APK
