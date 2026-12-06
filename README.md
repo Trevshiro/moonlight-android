@@ -1,3 +1,68 @@
+# Prime Moonlight Lab — E02
+
+An unofficial experimental fork of [Moonlight Android](https://github.com/moonlight-stream/moonlight-android), based on v12.2 (upstream commit `b48494cb96bff23d8886c4775cc4f39a1075495d`). This branch investigates controller-related input stalls and video frame dropping on a TCL Android TV with a MediaTek video pipeline. It is a diagnostic build, not a general-purpose replacement for upstream Moonlight.
+
+## Current findings and objectives
+
+- **E01 — controller battery polling:** On the test television, standard Moonlight repeatedly exhibited temporary input freezes affecting both an Xbox Bluetooth controller and the TV remote. Remote-only streaming did not reproduce the fault. Disabling Moonlight's controller battery queries and reporting eliminated the observed freeze during an initial controlled streaming test. This supports the battery-query hypothesis but does not prove the underlying Android or firmware locking mechanism, nor guarantee a fix on every device.
+- **E02 — video pipeline:** Previous tests found recurring vendor PqLink frame-drop messages with 1080p60 streaming, while 1080p120 avoided that pattern. The objective is to preserve a genuine 60 FPS host stream while independently testing the decoder and surface configuration. These overrides have not yet been validated on the test TV. A vendor drop message is not by itself a measurement of the number of distinct frames physically displayed.
+
+## Prime Lab — Experimental Settings
+
+Open Moonlight's streaming settings. The experimental section is at the top. The controls are independent and are read when starting a new stream; disconnect and reconnect after changing them.
+
+| Control | Default | Actual implementation and purpose |
+| --- | --- | --- |
+| Disable controller battery polling | On | Skips Moonlight's initial and periodic battery-state queries and suppresses battery-capability reporting to the host. Does not disable Bluetooth, Android's own battery monitoring, rumble or normal controller inputs. Turn off only to reproduce the upstream behaviour for comparison. |
+| E02-A: Decoder frame rate = 120 | Off | Sets `MediaFormat.KEY_FRAME_RATE` to 120 on Android 6 or newer. Does not change the host FPS request or Moonlight's internal frame-pacing target. Tests whether the vendor decoder selects a different internal frame-rate configuration. |
+| E02-B: Surface frame rate = 120 | Off | Requests 120 through `Surface.setFrameRate()` on Android 11 or newer. This is a hint to the system, not a forced physical refresh rate. The TV may ignore it or change display behaviour. |
+| E02-C: Decoder operating rate = 120 | Off | Sets `MediaFormat.KEY_OPERATING_RATE` to 120 on Android 6 or newer, after Moonlight's normal low-latency options are selected. This is a processing/resource hint, not a host FPS change. The codec may reject the configuration or behave differently. |
+| E02-D: Log vendor decoder parameters | Off | On Android 12 or newer, queries the decoder's supported vendor parameter names and descriptor types before configuration. Read-only discovery; does not write vendor keys or system properties. An empty list does not establish that no proprietary features exist. |
+
+With A–D off and battery polling disabled, the intended application behaviour is the E01 baseline, apart from additional diagnostics and the separate package identity. No root access, system property changes or firmware modifications are required.
+
+## Suggested test protocol
+
+Use a repeatable scene and keep the host, game settings, codec, bitrate and frame pacing unchanged across comparisons. The previously satisfactory reference was 1080p120 HEVC, 25 Mbps, with the game capped at 60 FPS; the requested host streaming rate and actual delivered rate are different measurements.
+
+1. Confirm the reference configuration works with all E02 video overrides off and battery polling disabled.
+2. Select 1080p60, keeping the other settings unchanged. Record a no-override baseline.
+3. Enable only E02-A, reconnect and record the result. Turn it off afterward.
+4. Repeat with only E02-B, then only E02-C.
+5. Use E02-D in a separate discovery run, or leave it enabled consistently across comparisons if needed.
+6. Test combinations only after the individual tests. Repeat promising results against the baseline.
+
+Compare perceived smoothness, incoming/rendered FPS in the performance overlay, network loss, decoder latency, codec configuration errors and recurring vendor frame-drop messages. Look for `forceFrameRate`, `in_frame_rate` and `out_frame_rate` in device logs where available. Do not treat a reported decoder configuration or a 120 Hz hint as proof that every input frame reached the panel.
+
+If an override causes a blank screen, instability or connection failure, disconnect and turn it off before retrying. The original Moonlight app and E01 are separate installations and can serve as fallbacks.
+
+## Diagnostic logging
+
+Look for `Prime Lab E02` and `Prime Moonlight Lab E02` in Android logcat. E02 records the host launch/requested FPS, configured bitrate (Kbps), frame-pacing mode, decoder name, decoder frame-rate hint, operating-rate override, surface request, battery polling state and optional vendor parameter names/types. Moonlight's normal codec configuration logs remain available.
+
+Do not publish unredacted device logs, network details, pairing credentials or signing keys.
+
+## Installing and updating
+
+- Download the APK archive from the [GitHub Actions workflow runs](https://github.com/Trevshiro/moonlight-android/actions). Use a successful build from `prime-lab-e02` and verify its checksum if desired.
+- Extract the APK. For an authorised ADB-connected device: `adb install -r Prime-Moonlight-Lab-E02.apk` (add `-s DEVICE` before `install` if multiple devices are connected).
+- E02's package ID is `com.limelight.primelab.e02.unofficial`. It is separate from official Moonlight and E01. Initial pairing/settings are required.
+- In-place updates require the same package ID and signing certificate, and an appropriate version code. The early E02 build used an ephemeral debug key and cannot be updated by the permanent-key build without a one-time uninstall/reinstall. Do not uninstall official Moonlight or E01.
+- The permanent signing workflow uses a private repository Actions secret and checks the APK certificate against the restored key before uploading. Never commit the signing key. Builds with a different signing key cannot update the installed permanent-key APK.
+
+## Source and build references
+
+- [E01 reference branch](https://github.com/Trevshiro/moonlight-android/tree/prime-lab-v12.2)
+- [E02 controller implementation](app/src/main/java/com/limelight/binding/input/ControllerHandler.java)
+- [E02 decoder implementation](app/src/main/java/com/limelight/binding/video/MediaCodecDecoderRenderer.java)
+- [E02 surface and stream configuration](app/src/main/java/com/limelight/Game.java)
+- [Experimental preferences](app/src/main/res/xml/preferences.xml)
+- [Build workflow](.github/workflows/prime-lab-e01.yml)
+
+The original project credits and licence remain in place. See the upstream README below for the official application and development information.
+
+---
+
 # Moonlight Android
 
 [![AppVeyor Build Status](https://ci.appveyor.com/api/projects/status/232a8tadrrn8jv0k/branch/master?svg=true)](https://ci.appveyor.com/project/cgutman/moonlight-android/branch/master)
