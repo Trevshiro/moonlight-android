@@ -2,6 +2,35 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:seekbar="http://schemas.moonlight-stream.com/apk/res/seekbar">
 
+    <PreferenceCategory android:title="Prime Lab — Experimental Settings"
+        android:key="category_prime_lab">
+        <CheckBoxPreference
+            android:key="prime_disable_battery_polling"
+            android:title="Disable controller battery polling"
+            android:summary="E01: prevents Moonlight battery queries and battery reports; recommended on affected TVs. Changes apply on the next stream."
+            android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="prime_decoder_120"
+            android:title="E02-A: Decoder frame rate = 120"
+            android:summary="Advertise 120 FPS to MediaCodec without changing the requested host FPS or Moonlight frame pacing."
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_surface_120"
+            android:title="E02-B: Surface frame rate = 120"
+            android:summary="Request a 120 Hz rendering surface on Android 11 or newer. The TV may ignore the request."
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_operating_120"
+            android:title="E02-C: Decoder operating rate = 120"
+            android:summary="Request a decoder operating rate of 120 FPS. May affect resource allocation or cause decoder configuration failure."
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_probe_vendor_parameters"
+            android:title="E02-D: Log vendor decoder parameters"
+            android:summary="Read-only discovery of supported MediaCodec vendor keys on Android 12 or newer. No vendor settings are changed."
+            android:defaultValue="false" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/category_basic_settings"
         android:key="category_basic_settings">
         <ListPreference
