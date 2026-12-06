@@ -69,8 +69,6 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     private static final short MAX_GAMEPADS = 16; // Limited by bits in activeGamepadMask
 
     private static final int BATTERY_RECHECK_INTERVAL_MS = 120 * 1000;
-    // Prime Moonlight Lab experiment 01: isolate Android controller battery queries.
-    private static final boolean PRIME_LAB_BATTERY_POLLING_ENABLED = false;
 
     @SuppressLint("InlinedApi")
     private static final Map<Integer, Integer> ANDROID_TO_LI_BUTTON_MAP = Map.ofEntries(
@@ -135,9 +133,9 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     public ControllerHandler(Activity activityContext, NvConnection conn, GameGestures gestures, PreferenceConfiguration prefConfig) {
         this.activityContext = activityContext;
         this.conn = conn;
-        LimeLog.info("Prime Moonlight Lab E01: controller battery polling enabled = " + PRIME_LAB_BATTERY_POLLING_ENABLED);
         this.gestures = gestures;
         this.prefConfig = prefConfig;
+        LimeLog.info("Prime Moonlight Lab E02: controller battery polling enabled = " + (!prefConfig.primeDisableBatteryPolling));
 		
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             this.deviceVibratorManager = (VibratorManager) activityContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
@@ -1102,7 +1100,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     // This must not be called on the main thread due to risk of ANRs!
     @SuppressLint("InlinedApi")
     private void sendControllerBatteryPacket(InputDeviceContext context) {
-        if (!PRIME_LAB_BATTERY_POLLING_ENABLED) {
+        if (prefConfig.primeDisableBatteryPolling) {
             return;
         }
         int currentBatteryStatus;
@@ -3014,7 +3012,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         public final Runnable batteryStateUpdateRunnable = new Runnable() {
             @Override
             public void run() {
-                if (!PRIME_LAB_BATTERY_POLLING_ENABLED) {
+                if (prefConfig.primeDisableBatteryPolling) {
                     return;
                 }
                 sendControllerBatteryPacket(InputDeviceContext.this);
@@ -3160,7 +3158,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                 // To avoid this, we will just claim we can report battery state for all
                 // external gamepad devices on Android S. If it turns out that no battery
                 // is actually present, we'll just report unknown battery state to the host.
-                if (external && PRIME_LAB_BATTERY_POLLING_ENABLED) {
+                if (external && !prefConfig.primeDisableBatteryPolling) {
                     capabilities |= MoonBridge.LI_CCAP_BATTERY_STATE;
                 }
 
@@ -3204,7 +3202,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             // Shield controllers use special APIs for rumble and battery state
             if (sceManager.isRecognizedDevice(inputDevice)) {
                 capabilities |= MoonBridge.LI_CCAP_RUMBLE;
-                if (PRIME_LAB_BATTERY_POLLING_ENABLED) {
+                if (!prefConfig.primeDisableBatteryPolling) {
                     capabilities |= MoonBridge.LI_CCAP_BATTERY_STATE;
                 }
             }
@@ -3222,7 +3220,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                     reportedType, supportedButtonFlags, capabilities);
 
             // After reporting arrival to the host, send initial battery state and begin monitoring
-            if (PRIME_LAB_BATTERY_POLLING_ENABLED) {
+            if (!prefConfig.primeDisableBatteryPolling) {
                 backgroundThreadHandler.post(batteryStateUpdateRunnable);
             }
         }
@@ -3265,7 +3263,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             }
 
             // Refresh battery state and start the battery state polling again
-            if (PRIME_LAB_BATTERY_POLLING_ENABLED) {
+            if (!prefConfig.primeDisableBatteryPolling) {
                 backgroundThreadHandler.post(batteryStateUpdateRunnable);
             }
         }
