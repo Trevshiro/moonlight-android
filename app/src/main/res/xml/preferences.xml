@@ -31,6 +31,30 @@
             android:defaultValue="false" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="Prime Lab — MediaTek Experiments (E03)"
+        android:key="category_prime_lab_mtk">
+        <CheckBoxPreference
+            android:key="prime_native_force_120"
+            android:title="E03-A: Native forced frame rate = 120000"
+            android:summary="Request MediaTek force-frame-rate = 120000 (candidate 120 Hz in millihertz). Experimental units and effect are not confirmed. Disable if video fails."
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_native_game_mode"
+            android:title="E03-B: Native decoder game mode"
+            android:summary="Request MediaTek game-mode = 1 on the decoder. Does not enable the HDMI Game Master overlay."
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_native_low_latency"
+            android:title="E03-C: Native decoder low latency"
+            android:summary="Request MediaTek low-latency-mode = 1 separately from standard Moonlight low-latency hints."
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_render_timing"
+            android:title="E03-D: Log rendered-frame timing"
+            android:summary="Optional MediaCodec rendered-frame callback statistics. Diagnostic only; may add overhead and does not directly measure the physical panel."
+            android:defaultValue="false" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/category_basic_settings"
         android:key="category_basic_settings">
         <ListPreference
