@@ -39,6 +39,21 @@ jobs:
           fi
           sdkmanager --install --channel=3 "$platform" "ndk;29.0.14206865"
           ls -la "$ANDROID_HOME/platforms"
+      - name: Restore persistent Prime Lab test signing key
+        shell: bash
+        env:
+          PRIME_LAB_SIGNING_KEY: ${{ secrets.PRIME_LAB_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PRIME_LAB_SIGNING_KEY:-}" ]; then
+            echo "::error::Add the PRIME_LAB_SIGNING_KEY repository Actions secret before building."
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$HOME/.android"
+          printf '%s' "$PRIME_LAB_SIGNING_KEY" | base64 --decode > "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
+          keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/prime-signing-fingerprint"
       - name: Build experimental non-root APK
         run: bash gradlew --no-daemon :app:assembleNonRootRelease
       - name: Verify APK
@@ -49,7 +64,9 @@ jobs:
           test -f "$apk"
           tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
           test -n "$tools"
-          "$tools" verify --verbose --print-certs "$apk"
+          "$tools" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/prime-apk-signature.txt"
+          expected="$(cat "$RUNNER_TEMP/prime-signing-fingerprint")"
+          grep -Fi "$expected" "$RUNNER_TEMP/prime-apk-signature.txt"
           aapt="$(dirname "$tools")/aapt"
           "$aapt" dump badging "$apk" > apk-badging.txt
           grep -F "package: name='com.limelight.primelab.e02.unofficial'" apk-badging.txt
@@ -63,3 +80,7 @@ jobs:
           name: Prime-Moonlight-Lab-E02
           path: dist/
           if-no-files-found: error
+      - name: Remove signing key from runner
+        if: always()
+        shell: bash
+        run: rm -f "$HOME/.android/debug.keystore"
