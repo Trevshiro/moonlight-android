@@ -484,6 +484,99 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return videoFormat;
     }
 
+    // Only use vendor keys advertised by this codec with the expected integer type.
+    // These are per-codec configuration hints, not persistent system properties.
+    private void applyPrimeVendorInteger(MediaFormat format, String key, int value, List<String> keys) {
+        try {
+            if (!keys.contains(key)) {
+                LimeLog.warning("Prime Lab E03: unsupported vendor key " + key);
+                return;
+            }
+            MediaCodec.ParameterDescriptor descriptor = videoDecoder.getParameterDescriptor(key);
+            if (descriptor == null || descriptor.getType() != MediaFormat.TYPE_INTEGER) {
+                LimeLog.warning("Prime Lab E03: unexpected vendor parameter type for " + key);
+                return;
+            }
+            format.setInteger(key, value);
+            LimeLog.info("Prime Lab E03: requesting " + key + "=" + value);
+        } catch (RuntimeException e) {
+            LimeLog.warning("Prime Lab E03: unable to inspect " + key + ": " + e);
+        }
+    }
+
+    private void applyPrimeVendorOverrides(MediaFormat format) {
+        if (!prefs.primeNativeForce120 && !prefs.primeNativeGameMode && !prefs.primeNativeLowLatency) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            LimeLog.warning("Prime Lab E03: vendor overrides require Android 12 or newer");
+            return;
+        }
+        try {
+            List<String> keys = videoDecoder.getSupportedVendorParameters();
+            if (prefs.primeNativeForce120) {
+                applyPrimeVendorInteger(format, "vendor.mtk-codec2.force-frame-rate", 120000, keys);
+            }
+            if (prefs.primeNativeGameMode) {
+                applyPrimeVendorInteger(format, "vendor.mtk-codec2.game-mode", 1, keys);
+            }
+            if (prefs.primeNativeLowLatency) {
+                applyPrimeVendorInteger(format, "vendor.mtk-codec2.low-latency-mode", 1, keys);
+            }
+        } catch (RuntimeException e) {
+            LimeLog.warning("Prime Lab E03: vendor discovery failed: " + e);
+        }
+    }
+
+    // Optional callback statistics. This does not alter the existing pacing or latency accounting.
+    private void startPrimeRenderTiming() {
+        if (!prefs.primeRenderTiming || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return;
+        }
+        try {
+            videoDecoder.setOnFrameRenderedListener(new MediaCodec.OnFrameRenderedListener() {
+                private long lastNs = -1;
+                private long sumNs;
+                private long maxNs;
+                private int intervals;
+                private int over25ms;
+                private int over50ms;
+                private int nonIncreasing;
+
+                @Override
+                public void onFrameRendered(MediaCodec codec, long presentationTimeUs, long renderTimeNanos) {
+                    if (stopping || codec != videoDecoder) {
+                        return;
+                    }
+                    if (lastNs >= 0) {
+                        long delta = renderTimeNanos - lastNs;
+                        if (delta <= 0) {
+                            nonIncreasing++;
+                            return;
+                        }
+                        sumNs += delta;
+                        maxNs = Math.max(maxNs, delta);
+                        if (delta > 25000000L) over25ms++;
+                        if (delta > 50000000L) over50ms++;
+                        if (++intervals >= 120) {
+                            LimeLog.info("Prime Lab E03: render callbacks intervals=" + intervals +
+                                    ", mean_ms=" + (sumNs / (intervals * 1000000.0)) +
+                                    ", max_ms=" + (maxNs / 1000000.0) +
+                                    ", over25ms=" + over25ms + ", over50ms=" + over50ms +
+                                    ", nonIncreasing=" + nonIncreasing);
+                            sumNs = maxNs = 0;
+                            intervals = over25ms = over50ms = nonIncreasing = 0;
+                        }
+                    }
+                    lastNs = renderTimeNanos;
+                }
+            }, new Handler(android.os.Looper.getMainLooper()));
+            LimeLog.info("Prime Lab E03: render timing callback enabled (not physical panel telemetry)");
+        } catch (RuntimeException e) {
+            LimeLog.warning("Prime Lab E03: render timing unavailable: " + e);
+        }
+    }
+
     private void configureAndStartDecoder(MediaFormat format) {
         // Set HDR metadata if present
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -534,6 +627,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         // Start the decoder
         videoDecoder.start();
+        startPrimeRenderTiming();
 
     }
 
@@ -558,6 +652,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     LimeLog.warning("Prime Lab E02: vendor parameter discovery failed: " + e);
                 }
             }
+            applyPrimeVendorOverrides(format);
             configureAndStartDecoder(format);
             LimeLog.info("Using codec " + selectedDecoderInfo.getName() + " for hardware decoding " + format.getString(MediaFormat.KEY_MIME));
             configured = true;
@@ -666,6 +761,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             if (prefs.primeOperating120 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 mediaFormat.setInteger(MediaFormat.KEY_OPERATING_RATE, 120);
             }
+            LimeLog.info("Prime Lab E03: nativeForce120=" + prefs.primeNativeForce120 +
+                    ", nativeGameMode=" + prefs.primeNativeGameMode +
+                    ", nativeLowLatency=" + prefs.primeNativeLowLatency +
+                    ", renderTiming=" + prefs.primeRenderTiming);
             LimeLog.info("Prime Lab E02: decoder=" + selectedDecoderInfo.getName() +
                     ", actual stream FPS=" + refreshRate +
                     ", configured frame-rate=" + (prefs.primeDecoder120 ? 120 : refreshRate) +
