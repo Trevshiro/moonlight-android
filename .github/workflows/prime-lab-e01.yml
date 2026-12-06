@@ -1,0 +1,48 @@
+name: Prime Moonlight Lab E01
+on:
+  push:
+    branches: [prime-lab-v12.2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Install upstream SDK and NDK
+        shell: bash
+        run: |
+          sdkmanager --install "platforms;android-37" "ndk;29.0.14206865"
+      - name: Build experimental non-root APK
+        run: bash gradlew --no-daemon :app:assembleNonRootRelease
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/nonRoot/release/app-nonRoot-release.apk
+          test -f "$apk"
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -n "$tools"
+          "$tools" verify --verbose --print-certs "$apk"
+          aapt="$(dirname "$tools")/aapt"
+          "$aapt" dump badging "$apk" > apk-badging.txt
+          grep -F "package: name='com.limelight.primelab.unofficial'" apk-badging.txt
+          grep -F "armeabi-v7a" apk-badging.txt
+          mkdir -p dist
+          cp "$apk" dist/Prime-Moonlight-Lab-E01.apk
+          cp apk-badging.txt dist/
+          (cd dist && sha256sum Prime-Moonlight-Lab-E01.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Prime-Moonlight-Lab-E01
+          path: dist/
+          if-no-files-found: error
