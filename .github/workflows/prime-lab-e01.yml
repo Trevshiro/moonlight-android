@@ -1,7 +1,7 @@
-name: Prime Moonlight Lab E01
+name: Prime Moonlight Lab E02
 on:
   push:
-    branches: [prime-lab-v12.2]
+    branches: [prime-lab-e02]
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,14 +52,14 @@ jobs:
           "$tools" verify --verbose --print-certs "$apk"
           aapt="$(dirname "$tools")/aapt"
           "$aapt" dump badging "$apk" > apk-badging.txt
-          grep -F "package: name='com.limelight.primelab.unofficial'" apk-badging.txt
+          grep -F "package: name='com.limelight.primelab.e02.unofficial'" apk-badging.txt
           grep -F "armeabi-v7a" apk-badging.txt
           mkdir -p dist
-          cp "$apk" dist/Prime-Moonlight-Lab-E01.apk
+          cp "$apk" dist/Prime-Moonlight-Lab-E02.apk
           cp apk-badging.txt dist/
-          (cd dist && sha256sum Prime-Moonlight-Lab-E01.apk > SHA256SUMS.txt)
+          (cd dist && sha256sum Prime-Moonlight-Lab-E02.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Prime-Moonlight-Lab-E01
+          name: Prime-Moonlight-Lab-E02
           path: dist/
           if-no-files-found: error
