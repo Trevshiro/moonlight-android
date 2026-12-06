@@ -162,6 +162,10 @@ public class PreferenceConfiguration {
     public boolean primeSurface120;
     public boolean primeOperating120;
     public boolean primeProbeVendorParameters;
+    public boolean primeNativeForce120;
+    public boolean primeNativeGameMode;
+    public boolean primeNativeLowLatency;
+    public boolean primeRenderTiming;
 
     public static boolean isNativeResolution(int width, int height) {
         // It's not a native resolution if it matches an existing resolution option
@@ -614,6 +618,10 @@ public class PreferenceConfiguration {
         config.primeSurface120 = prefs.getBoolean("prime_surface_120", false);
         config.primeOperating120 = prefs.getBoolean("prime_operating_120", false);
         config.primeProbeVendorParameters = prefs.getBoolean("prime_probe_vendor_parameters", false);
+        config.primeNativeForce120 = prefs.getBoolean("prime_native_force_120", false);
+        config.primeNativeGameMode = prefs.getBoolean("prime_native_game_mode", false);
+        config.primeNativeLowLatency = prefs.getBoolean("prime_native_low_latency", false);
+        config.primeRenderTiming = prefs.getBoolean("prime_render_timing", false);
 
         return config;
     }
