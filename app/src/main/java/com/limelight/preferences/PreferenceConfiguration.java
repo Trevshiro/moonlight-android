@@ -156,6 +156,13 @@ public class PreferenceConfiguration {
     public boolean gamepadTouchpadAsMouse;
     public boolean gamepadMotionSensorsFallbackToDevice;
 
+    // Prime Lab experimental controls (read once per streaming session).
+    public boolean primeDisableBatteryPolling = true;
+    public boolean primeDecoder120;
+    public boolean primeSurface120;
+    public boolean primeOperating120;
+    public boolean primeProbeVendorParameters;
+
     public static boolean isNativeResolution(int width, int height) {
         // It's not a native resolution if it matches an existing resolution option
         if (width == 640 && height == 360) {
@@ -601,6 +608,12 @@ public class PreferenceConfiguration {
         config.gamepadTouchpadAsMouse = prefs.getBoolean(GAMEPAD_TOUCHPAD_AS_MOUSE_PREF_STRING, DEFAULT_GAMEPAD_TOUCHPAD_AS_MOUSE);
         config.gamepadMotionSensors = prefs.getBoolean(GAMEPAD_MOTION_SENSORS_PREF_STRING, DEFAULT_GAMEPAD_MOTION_SENSORS);
         config.gamepadMotionSensorsFallbackToDevice = prefs.getBoolean(GAMEPAD_MOTION_FALLBACK_PREF_STRING, DEFAULT_GAMEPAD_MOTION_FALLBACK);
+
+        config.primeDisableBatteryPolling = prefs.getBoolean("prime_disable_battery_polling", true);
+        config.primeDecoder120 = prefs.getBoolean("prime_decoder_120", false);
+        config.primeSurface120 = prefs.getBoolean("prime_surface_120", false);
+        config.primeOperating120 = prefs.getBoolean("prime_operating_120", false);
+        config.primeProbeVendorParameters = prefs.getBoolean("prime_probe_vendor_parameters", false);
 
         return config;
     }
