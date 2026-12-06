@@ -447,7 +447,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         // Avoid setting KEY_FRAME_RATE on Lollipop and earlier to reduce compatibility risk
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            videoFormat.setInteger(MediaFormat.KEY_FRAME_RATE, refreshRate);
+            videoFormat.setInteger(MediaFormat.KEY_FRAME_RATE, prefs.primeDecoder120 ? 120 : refreshRate);
         }
 
         // Populate keys for adaptive playback
@@ -541,6 +541,23 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         boolean configured = false;
         try {
             videoDecoder = MediaCodec.createByCodecName(selectedDecoderInfo.getName());
+            if (prefs.primeProbeVendorParameters && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    java.util.List<String> keys = videoDecoder.getSupportedVendorParameters();
+                    LimeLog.info("Prime Lab E02: supported vendor parameter count=" + keys.size());
+                    for (String key : keys) {
+                        try {
+                            MediaCodec.ParameterDescriptor descriptor = videoDecoder.getParameterDescriptor(key);
+                            LimeLog.info("Prime Lab E02: vendor parameter " + key +
+                                    ", type=" + (descriptor == null ? "unknown" : String.valueOf(descriptor.getType())));
+                        } catch (RuntimeException e) {
+                            LimeLog.warning("Prime Lab E02: unable to describe vendor parameter " + key + ": " + e);
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    LimeLog.warning("Prime Lab E02: vendor parameter discovery failed: " + e);
+                }
+            }
             configureAndStartDecoder(format);
             LimeLog.info("Using codec " + selectedDecoderInfo.getName() + " for hardware decoding " + format.getString(MediaFormat.KEY_MIME));
             configured = true;
@@ -644,6 +661,16 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
             // This will try low latency options until we find one that works (or we give up).
             boolean newFormat = MediaCodecHelper.setDecoderLowLatencyOptions(mediaFormat, selectedDecoderInfo, tryNumber);
+
+            // Apply only the selected experimental codec hints; leave actual stream timing intact.
+            if (prefs.primeOperating120 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                mediaFormat.setInteger(MediaFormat.KEY_OPERATING_RATE, 120);
+            }
+            LimeLog.info("Prime Lab E02: decoder=" + selectedDecoderInfo.getName() +
+                    ", actual stream FPS=" + refreshRate +
+                    ", configured frame-rate=" + (prefs.primeDecoder120 ? 120 : refreshRate) +
+                    ", operating rate override=" + prefs.primeOperating120 +
+                    ", vendor probe=" + prefs.primeProbeVendorParameters);
 
             // Throw the underlying codec exception on the last attempt if the caller requested it
             if (tryConfigureDecoder(selectedDecoderInfo, mediaFormat, !newFormat && throwOnCodecError)) {
