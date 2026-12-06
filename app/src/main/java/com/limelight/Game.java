@@ -462,6 +462,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         }
 
+        LimeLog.info("Prime Lab E02: host launch FPS=" + prefConfig.fps +
+                ", host stream FPS=" + chosenFrameRate + ", bitrate Kbps=" + prefConfig.bitrate +
+                ", frame pacing=" + prefConfig.framePacing);
+
         StreamConfiguration config = new StreamConfiguration.Builder()
                 .setResolution(prefConfig.width, prefConfig.height)
                 .setLaunchRefreshRate(prefConfig.fps)
@@ -2540,6 +2544,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // frame rate evenly divides into, which ensures the lowest possible display latency.
             desiredFrameRate = desiredRefreshRate;
         }
+
+        if (prefConfig.primeSurface120 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            desiredFrameRate = 120.0f;
+        }
+        LimeLog.info("Prime Lab E02: surface frame-rate request=" + desiredFrameRate +
+                ", override=" + prefConfig.primeSurface120 +
+                ", requested stream FPS=" + prefConfig.fps);
 
         // Tell the OS about our frame rate to allow it to adapt the display refresh rate appropriately
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
