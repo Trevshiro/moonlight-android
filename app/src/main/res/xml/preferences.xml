@@ -79,6 +79,30 @@
             android:defaultValue="false" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="Prime Lab — MediaTek presentation (E05)"
+        android:key="category_prime_lab_e05">
+        <CheckBoxPreference
+            android:key="prime_e05_omit_latency"
+            android:title="E05-A: Omit framework low-latency hints"
+            android:summary="Omit Android low-latency and legacy vdec-lowlatency from first experimental decoder attempt. Android 12+ MediaTek Codec2 only. Reconnect to apply."
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_e05_actual_rate"
+            android:title="E05-B: Operating rate = stream FPS"
+            android:summary="Request actual stream FPS as codec operating rate, not maximum or forced frame rate. Android 12+ MediaTek Codec2 only. Reconnect to apply."
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_e05_vendor_pair"
+            android:title="E05-C: MediaTek vendor game + low latency"
+            android:summary="Request a supported integer vendor key pair. If no complete pair is advertised, fall back to E04. Android 12+ MediaTek Codec2 only. Reconnect to apply."
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_e05_double_rate"
+            android:title="E05-D: Operating rate = 2x stream FPS"
+            android:summary="Alternative resource hint, capped at 240. Overrides E05-B if both enabled. Android 12+ MediaTek Codec2 only. Reconnect to apply."
+            android:defaultValue="false" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/category_basic_settings"
         android:key="category_basic_settings">
         <ListPreference

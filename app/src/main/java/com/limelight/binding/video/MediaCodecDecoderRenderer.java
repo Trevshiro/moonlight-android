@@ -670,7 +670,36 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     }
 
-    private boolean tryConfigureDecoder(MediaCodecInfo selectedDecoderInfo, MediaFormat format, boolean throwOnCodecError) {
+    // E05: choose one complete advertised integer pair, never stack aliases.
+    // A successful configure is not proof that the firmware honours a hint.
+    private boolean hasPrimeE05Integer(List<String> keys, String key) {
+        if (!keys.contains(key)) return false;
+        MediaCodec.ParameterDescriptor descriptor = videoDecoder.getParameterDescriptor(key);
+        return descriptor != null && descriptor.getType() == MediaFormat.TYPE_INTEGER;
+    }
+
+    private void applyPrimeE05VendorPair(MediaFormat format) {
+        List<String> keys = videoDecoder.getSupportedVendorParameters();
+        String[][] pairs = {
+                {"vendor.mtk-codec2.game-mode", "vendor.mtk-codec2.low-latency-mode"},
+                {"vendor.mtk.c2.mode.game", "vendor.mtk.c2.mode.lowlatency"}
+        };
+        for (String[] pair : pairs) {
+            boolean game = hasPrimeE05Integer(keys, pair[0]);
+            boolean lowLatency = hasPrimeE05Integer(keys, pair[1]);
+            LimeLog.info("Prime Lab E05: vendor pair probe " + pair[0] + "=" + game +
+                    ", " + pair[1] + "=" + lowLatency);
+            if (game && lowLatency) {
+                format.setInteger(pair[0], 1);
+                format.setInteger(pair[1], 1);
+                LimeLog.info("Prime Lab E05: requested " + pair[0] + "=1, " + pair[1] + "=1");
+                return;
+            }
+        }
+        throw new IllegalArgumentException("Prime Lab E05: no supported integer vendor pair");
+    }
+
+    private boolean tryConfigureDecoder(MediaCodecInfo selectedDecoderInfo, MediaFormat format, boolean throwOnCodecError, boolean primeE05VendorPair) {
         boolean configured = false;
         try {
             videoDecoder = MediaCodec.createByCodecName(selectedDecoderInfo.getName());
@@ -690,6 +719,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 } catch (RuntimeException e) {
                     LimeLog.warning("Prime Lab E02: vendor parameter discovery failed: " + e);
                 }
+            }
+            if (primeE05VendorPair) {
+                applyPrimeE05VendorPair(format);
             }
             applyPrimeVendorOverrides(format);
             configureAndStartDecoder(format);
@@ -788,7 +820,41 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         adaptivePlayback = MediaCodecHelper.decoderSupportsAdaptivePlayback(selectedDecoderInfo, mimeType);
         fusedIdrFrame = MediaCodecHelper.decoderSupportsFusedIdrFrame(selectedDecoderInfo, mimeType);
 
-        for (int tryNumber = 0;; tryNumber++) {
+        // E05 adds exactly one optional first attempt. A rejected configuration
+        // returns to the original E04 ladder with a freshly created MediaFormat.
+        // No changes to host FPS, timestamps, pacing, audio, or native code.
+        boolean primeE05Requested = prefs.primeE05OmitLatency || prefs.primeE05ActualRate ||
+                prefs.primeE05VendorPair || prefs.primeE05DoubleRate;
+        boolean primeE05Configured = false;
+        if (primeE05Requested) {
+            boolean eligible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    selectedDecoderInfo.getName().toLowerCase(java.util.Locale.US).startsWith("c2.mtk.") &&
+                    refreshRate > 0 && !prefs.primeDecoder120 && !prefs.primeOperating120 &&
+                    !prefs.primeNativeForce120 && !prefs.primeNativeGameMode && !prefs.primeNativeLowLatency;
+            if (eligible) {
+                MediaFormat experimentalFormat = createBaseMediaFormat(mimeType);
+                MediaCodecHelper.setDecoderLowLatencyOptions(experimentalFormat, selectedDecoderInfo, 0);
+                if (prefs.primeE05OmitLatency) {
+                    experimentalFormat.removeKey("low-latency");
+                    experimentalFormat.removeKey("vdec-lowlatency");
+                }
+                if (prefs.primeE05DoubleRate || prefs.primeE05ActualRate) {
+                    int operatingRate = prefs.primeE05DoubleRate ? Math.min(refreshRate * 2, 240) : refreshRate;
+                    experimentalFormat.setInteger(MediaFormat.KEY_OPERATING_RATE, operatingRate);
+                }
+                LimeLog.info("Prime Lab E05: experimental attempt omitLatency=" + prefs.primeE05OmitLatency +
+                        ", actualRate=" + prefs.primeE05ActualRate + ", vendorPair=" + prefs.primeE05VendorPair +
+                        ", doubleRate=" + prefs.primeE05DoubleRate + ", streamFPS=" + refreshRate);
+                primeE05Configured = tryConfigureDecoder(selectedDecoderInfo, experimentalFormat, false,
+                        prefs.primeE05VendorPair);
+                LimeLog.info("Prime Lab E05: " + (primeE05Configured ?
+                        "experimental configuration started" : "experimental configuration rejected; reverting to E04 ladder"));
+            } else {
+                LimeLog.warning("Prime Lab E05: skipped (requires Android 12+, c2.mtk decoder, positive FPS and conflicting E02/E03 decoder overrides OFF)");
+            }
+        }
+
+        for (int tryNumber = 0; !primeE05Configured; tryNumber++) {
             LimeLog.info("Decoder configuration try: "+tryNumber);
 
             MediaFormat mediaFormat = createBaseMediaFormat(mimeType);
@@ -811,7 +877,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     ", vendor probe=" + prefs.primeProbeVendorParameters);
 
             // Throw the underlying codec exception on the last attempt if the caller requested it
-            if (tryConfigureDecoder(selectedDecoderInfo, mediaFormat, !newFormat && throwOnCodecError)) {
+            if (tryConfigureDecoder(selectedDecoderInfo, mediaFormat, !newFormat && throwOnCodecError, false)) {
                 // Success!
                 break;
             }

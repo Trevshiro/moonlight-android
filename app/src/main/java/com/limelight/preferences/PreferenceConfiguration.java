@@ -170,6 +170,10 @@ public class PreferenceConfiguration {
     public boolean primeBypassAudio;
     public boolean primeStandardAudio;
     public boolean primeClearSurfaceRate;
+    public boolean primeE05OmitLatency;
+    public boolean primeE05ActualRate;
+    public boolean primeE05VendorPair;
+    public boolean primeE05DoubleRate;
 
     public static boolean isNativeResolution(int width, int height) {
         // It's not a native resolution if it matches an existing resolution option
@@ -630,6 +634,10 @@ public class PreferenceConfiguration {
         config.primeBypassAudio = prefs.getBoolean("prime_bypass_audio", false);
         config.primeStandardAudio = prefs.getBoolean("prime_standard_audio", false);
         config.primeClearSurfaceRate = prefs.getBoolean("prime_clear_surface_rate", false);
+        config.primeE05OmitLatency = prefs.getBoolean("prime_e05_omit_latency", false);
+        config.primeE05ActualRate = prefs.getBoolean("prime_e05_actual_rate", false);
+        config.primeE05VendorPair = prefs.getBoolean("prime_e05_vendor_pair", false);
+        config.primeE05DoubleRate = prefs.getBoolean("prime_e05_double_rate", false);
 
         return config;
     }
