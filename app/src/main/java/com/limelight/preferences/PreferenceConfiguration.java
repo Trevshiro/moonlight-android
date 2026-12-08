@@ -166,6 +166,9 @@ public class PreferenceConfiguration {
     public boolean primeNativeGameMode;
     public boolean primeNativeLowLatency;
     public boolean primeRenderTiming;
+    public boolean primeSessionDiagnostics;
+    public boolean primeBypassAudio;
+    public boolean primeStandardAudio;
 
     public static boolean isNativeResolution(int width, int height) {
         // It's not a native resolution if it matches an existing resolution option
@@ -622,6 +625,9 @@ public class PreferenceConfiguration {
         config.primeNativeGameMode = prefs.getBoolean("prime_native_game_mode", false);
         config.primeNativeLowLatency = prefs.getBoolean("prime_native_low_latency", false);
         config.primeRenderTiming = prefs.getBoolean("prime_render_timing", false);
+        config.primeSessionDiagnostics = prefs.getBoolean("prime_session_diagnostics", false);
+        config.primeBypassAudio = prefs.getBoolean("prime_bypass_audio", false);
+        config.primeStandardAudio = prefs.getBoolean("prime_standard_audio", false);
 
         return config;
     }
