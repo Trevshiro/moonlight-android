@@ -113,6 +113,43 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private long baseTimestampUs;
     private int refreshRate;
     private PreferenceConfiguration prefs;
+    private final String primeCodecId = Integer.toHexString(System.identityHashCode(this));
+    private int labSamples, labValid, labNegative, labLarge, labZero;
+    private long labDeltaSum, labDeltaMax, labDeltaMin = Long.MAX_VALUE, labLastPtsUs = Long.MIN_VALUE;
+    private int labNonIncreasing;
+
+    private void labVideo(String message) {
+        if (prefs != null && prefs.primeSessionDiagnostics) LimeLog.info("Prime Lab E04 video[" + primeCodecId + "] " + message);
+    }
+
+    // Existing latency calculation samples, not a direct hardware or panel latency measurement.
+    // Called on the renderer thread only; final partial batch reported after join.
+    private void reportLabPts(boolean finalWindow) {
+        if (labSamples == 0 || (!finalWindow && labSamples < 120)) return;
+        labVideo("pts samples=" + labSamples + " valid=" + labValid + " zero=" + labZero +
+                " negative=" + labNegative + " >=1000ms=" + labLarge +
+                " minDeltaMs=" + labDeltaMin + " maxDeltaMs=" + labDeltaMax +
+                " validMeanMs=" + (labValid == 0 ? -1.0 : (double)labDeltaSum / labValid) +
+                " nonIncreasingPts=" + labNonIncreasing);
+        labSamples = labValid = labNegative = labLarge = labZero = labNonIncreasing = 0;
+        labDeltaSum = 0;
+        labDeltaMax = Long.MIN_VALUE;
+        labDeltaMin = Long.MAX_VALUE;
+    }
+
+    private void sampleLabPts(long pts, long delta) {
+        if (!prefs.primeSessionDiagnostics) return;
+        if (labSamples == 0) { labDeltaMin = Long.MAX_VALUE; labDeltaMax = Long.MIN_VALUE; }
+        labSamples++;
+        labDeltaMin = Math.min(labDeltaMin, delta);
+        labDeltaMax = Math.max(labDeltaMax, delta);
+        if (delta < 0) labNegative++;
+        else if (delta >= 1000) labLarge++;
+        else { labValid++; labDeltaSum += delta; if (delta == 0) labZero++; }
+        if (labLastPtsUs != Long.MIN_VALUE && pts <= labLastPtsUs) labNonIncreasing++;
+        labLastPtsUs = pts;
+        reportLabPts(false);
+    }
 
     private LinkedBlockingQueue<Integer> outputBufferQueue = new LinkedBlockingQueue<>();
     private static final int OUTPUT_BUFFER_QUEUE_LIMIT = 2;
@@ -607,6 +644,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             }
         }
 
+        labVideo("configure begin codecInstance=" + Integer.toHexString(System.identityHashCode(videoDecoder)));
         LimeLog.info("Configuring with format: "+format);
 
         videoDecoder.configure(format, renderTarget.getSurface(), null, 0);
@@ -627,6 +665,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         // Start the decoder
         videoDecoder.start();
+        labVideo("codec start complete");
         startPrimeRenderTiming();
 
     }
@@ -806,8 +845,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         this.initialHeight = height;
         this.videoFormat = format;
         this.refreshRate = redrawRate;
-
-        return initializeDecoder(false);
+        labVideo("setup width=" + width + " height=" + height + " redrawRate=" + redrawRate);
+        int result = initializeDecoder(false);
+        labVideo("setup result=" + result);
+        return result;
     }
 
     // All threads that interact with the MediaCodec instance must call this function regularly!
@@ -1204,6 +1245,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
                             // Add delta time to the totals (excluding probable outliers)
                             long delta = SystemClock.uptimeMillis() - (presentationTimeUs / 1000);
+                            sampleLabPts(presentationTimeUs, delta);
                             if (delta >= 0 && delta < 1000) {
                                 activeWindowVideoStats.decoderTimeMs += delta;
                                 if (!USE_FRAME_RENDER_TIME) {
@@ -1304,12 +1346,15 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     @Override
     public void start() {
+        labVideo("renderer start begin");
         startRendererThread();
         startChoreographerThread();
+        labVideo("renderer start complete");
     }
 
     // !!! May be called even if setup()/start() fails !!!
     public void prepareForStop() {
+        labVideo("prepareForStop alreadyStopping=" + stopping);
         // Let the decoding code know to ignore codec exceptions now
         stopping = true;
 
@@ -1341,6 +1386,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     @Override
     public void stop() {
+        labVideo("stop begin");
+        long labStopStart = SystemClock.elapsedRealtime();
         // May be called already, but we'll call it now to be safe
         prepareForStop();
 
@@ -1369,11 +1416,19 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             // status back to true.
             Thread.currentThread().interrupt();
         }
+        if (prefs.primeSessionDiagnostics && !rendererThread.isAlive()) reportLabPts(true);
+        labVideo("stop complete ms=" + (SystemClock.elapsedRealtime() - labStopStart) +
+                " rendererAlive=" + rendererThread.isAlive() +
+                " choreographerAlive=" + (choreographerHandlerThread != null && choreographerHandlerThread.isAlive()) +
+                " queuedOutput=" + outputBufferQueue.size() + " framesIn=" + numFramesIn + " framesOut=" + numFramesOut);
     }
 
     @Override
     public void cleanup() {
+        labVideo("codec release begin");
+        long labReleaseStart = SystemClock.elapsedRealtime();
         videoDecoder.release();
+        labVideo("codec release complete ms=" + (SystemClock.elapsedRealtime() - labReleaseStart));
     }
 
     @Override
