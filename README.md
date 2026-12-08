@@ -1,4 +1,4 @@
-# Prime Moonlight Lab — E03
+# Prime Moonlight Lab — E04
 
 An unofficial experimental fork of [Moonlight Android](https://github.com/moonlight-stream/moonlight-android), based on v12.2 (upstream commit `b48494cb96bff23d8886c4775cc4f39a1075495d`). This branch investigates controller-related input stalls and video frame dropping on a TCL Android TV with a MediaTek video pipeline. It is a diagnostic build, not a general-purpose replacement for upstream Moonlight.
 
@@ -7,7 +7,9 @@ An unofficial experimental fork of [Moonlight Android](https://github.com/moonli
 - **E01 — controller battery polling:** On the test television, standard Moonlight repeatedly exhibited temporary input freezes affecting both an Xbox Bluetooth controller and the TV remote. Remote-only streaming did not reproduce the fault. Disabling Moonlight's controller battery queries and reporting eliminated the observed freeze during an initial controlled streaming test. This supports the battery-query hypothesis but does not prove the underlying Android or firmware locking mechanism, nor guarantee a fix on every device.
 - **E02 — video pipeline:** Previous tests found recurring vendor PqLink frame-drop messages with 1080p60 streaming, while 1080p120 avoided that pattern. The objective is to preserve a genuine 60 FPS host stream while independently testing the decoder and surface configuration. On the test TV, decoder and surface overrides independently improved subjective smoothness, with a repeated baseline comparison. The operating-rate override alone did not help; enabling all three appeared slightly smoother in one comparison. The internal 1:2 PqLink ratio remained. A vendor drop message is not by itself a measurement of the number of distinct frames physically displayed.
 
-- **E03 — native decoder configuration:** The vendor discovery run on the test TV advertised the integer keys `vendor.mtk-codec2.force-frame-rate`, `vendor.mtk-codec2.game-mode` and `vendor.mtk-codec2.low-latency-mode`. E03 adds independent, opt-in MediaCodec configuration hints for these keys, plus optional timing diagnostics. Their effects remain untested.
+- **E03 — native decoder configuration:** The vendor discovery run on the test TV advertised the integer keys `vendor.mtk-codec2.force-frame-rate`, `vendor.mtk-codec2.game-mode` and `vendor.mtk-codec2.low-latency-mode`. E03 adds independent, opt-in MediaCodec configuration hints for these keys, plus optional timing diagnostics. Their effects are experimental; initial tests did not establish a reliable 1:1 conversion workaround.
+
+- **E04 — session-dependent stutter:** On the test TV, ordinary reconnects sometimes retained severe stutter and audio backlog, while a TV restart or force-stopping the app restored good performance. This supports investigating persistent app or Android resources, but does not prove an audio or codec leak. The separate 1:2 PqLink conversion may persist even in good sessions.
 
 ## Prime Lab — Experimental Settings
 
@@ -36,6 +38,21 @@ Native hints are added only on Android 12+ when the selected codec advertises th
 
 With all video overrides off and battery polling disabled, the intended application behaviour is the E01 baseline, apart from additional diagnostics and the separate package identity. No root access, system property changes or firmware modifications are required.
 
+### E04: Session diagnostics and isolation experiments
+
+All four new controls default to off. They apply on the next stream; the existing controller battery workaround remains enabled by default. No native library or firmware changes are made.
+
+| Control | Default | Actual implementation and purpose |
+| --- | --- | --- |
+| E04-A: Audio and resource diagnostics | Off | Aggregates audio callback counts/gaps, native pending audio duration, AudioTrack blocking write time, skip counts, short/error returns and cumulative underruns (API 24+), approximately every two seconds. Logs audio setup/session/buffer/performance mode and stop/pause/flush/release milestones. Also logs Game activity and connection start/stop, codec setup/release, renderer joins and batches of 120 samples of the existing decoder timestamp calculation, including negative, zero and >=1000 ms deltas. Does not change the overlay or intentionally alter playback; logging adds some overhead. |
+| E04-B: Bypass local audio output | Off | Silent isolation run. Reports successful audio setup without creating an AudioTrack, continues to receive/decode audio callbacks, discards decoded PCM and skips audio effect session broadcasts. This is not the same as muting the TV. |
+| E04-C: Standard audio mode | Off | Skips both low-latency AudioTrack candidates; standard small/large buffer fallback remains. Can increase audio latency. Bypass takes precedence. |
+| E04-D: Clear surface frame-rate hint | Off | Calls Surface.setFrameRate(0, ...) on API 30+, clearing the app's frame-rate preference instead of requesting a rate. Overrides E02-B when both are enabled. Host request and decoder format are unchanged. No guarantee of 1:1 conversion. |
+
+For initial testing, turn on E04-A only. Keep resolution, codec, bitrate, host optimisation, frame pacing and other overrides fixed. Record a good session and repeated ordinary disconnect/reconnect cycles. If stutter persists, capture it before force-stopping. Compare a clean-process run and an otherwise matched E04-B or E04-C run individually. Changing settings requires reconnecting, which may itself alter session state; repeat comparisons. Use E04-D separately with audio overrides off. No automatic cleanup changes are introduced: diagnose the existing lifecycle first. A force-stop may prevent final log messages from being emitted.
+
+Native pending audio duration measures Moonlight's queue, not the local AudioTrack buffer. Write duration includes blocking and scheduling time; underruns are cumulative per AudioTrack and -1 means unavailable. A decoder timestamp sample is the existing Moonlight uptime-minus-PTS calculation, not an independent hardware decode or physical display measurement. The number of samples is not the total number of frames physically presented.
+
 ## Suggested test protocol
 
 Use a repeatable scene and keep the host, game settings, codec, bitrate and frame pacing unchanged across comparisons. The previously satisfactory reference was 1080p120 HEVC, 25 Mbps, with the game capped at 60 FPS; the requested host streaming rate and actual delivered rate are different measurements.
@@ -58,13 +75,15 @@ Look for `Prime Lab E02` and `Prime Moonlight Lab E02` in Android logcat. E02 re
 
 E03 additionally logs native override selections, supported-key checks, requested values and optional rendered-frame timing summaries. The existing E02 log prefixes remain for comparison.
 
+E04 uses the prefix `Prime Lab E04` with per-instance audio/video/session identifiers and activity process IDs. Keep complete logs around disconnect and reconnect to correlate setup/cleanup milestones.
+
 Do not publish unredacted device logs, network details, pairing credentials or signing keys.
 
 ## Installing and updating
 
-- Download the APK archive from the [GitHub Actions workflow runs](https://github.com/Trevshiro/moonlight-android/actions). Use a successful build from `prime-lab-e03` and verify its checksum if desired.
-- Extract the APK. For an authorised ADB-connected device: `adb install -r Prime-Moonlight-Lab-E03.apk` (add `-s DEVICE` before `install` if multiple devices are connected).
-- E02 and E03 share the package ID `com.limelight.primelab.e02.unofficial`. It is separate from official Moonlight and E01. A fresh installation requires pairing/settings; an in-place upgrade from permanently signed E02 should retain both.
+- Download the APK archive from the [GitHub Actions workflow runs](https://github.com/Trevshiro/moonlight-android/actions). Use a successful build from `prime-lab-e04` and verify its checksum if desired.
+- Extract the APK. For an authorised ADB-connected device: `adb install -r Prime-Moonlight-Lab-E04.apk` (add `-s DEVICE` before `install` if multiple devices are connected).
+- E02, E03 and E04 share the package ID `com.limelight.primelab.e02.unofficial`. It is separate from official Moonlight and E01. A fresh installation requires pairing/settings; an in-place upgrade from permanently signed E02/E03 should retain both.
 - In-place updates require the same package ID and signing certificate, and an appropriate version code. The early E02 build used an ephemeral debug key and cannot be updated by the permanent-key build without a one-time uninstall/reinstall. Do not uninstall official Moonlight or E01.
 - The permanent signing workflow uses a private repository Actions secret and checks the APK certificate against the restored key before uploading. Never commit the signing key. Builds with a different signing key cannot update the installed permanent-key APK.
 
@@ -72,6 +91,8 @@ Do not publish unredacted device logs, network details, pairing credentials or s
 
 - [E01 reference branch](https://github.com/Trevshiro/moonlight-android/tree/prime-lab-v12.2)
 - [E02 reference branch](https://github.com/Trevshiro/moonlight-android/tree/prime-lab-e02)
+- [E03 reference branch](https://github.com/Trevshiro/moonlight-android/tree/prime-lab-e03)
+- [E04 audio implementation](app/src/main/java/com/limelight/binding/audio/AndroidAudioRenderer.java)
 - [E02 controller implementation](app/src/main/java/com/limelight/binding/input/ControllerHandler.java)
 - [E02 decoder implementation](app/src/main/java/com/limelight/binding/video/MediaCodecDecoderRenderer.java)
 - [E02 surface and stream configuration](app/src/main/java/com/limelight/Game.java)
