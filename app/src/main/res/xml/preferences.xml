@@ -72,6 +72,11 @@
             android:title="E04-C: Standard audio mode"
             android:summary="Skip low-latency AudioTrack configurations; may increase audio delay. Ignored when E04-B is enabled."
             android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_clear_surface_rate"
+            android:title="E04-D: Clear surface frame-rate hint"
+            android:summary="On Android 11+, request zero (no surface frame-rate preference). Overrides E02-B only. Host FPS and decoder hints are unchanged."
+            android:defaultValue="false" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/category_basic_settings"
