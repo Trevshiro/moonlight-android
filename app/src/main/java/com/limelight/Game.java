@@ -1038,6 +1038,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     protected void onDestroy() {
+        primeSessionLog("activity onDestroy begin");
         super.onDestroy();
 
         if (controllerHandler != null) {
@@ -1062,6 +1063,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // Destroy the capture provider
         inputCaptureProvider.destroy();
+        primeSessionLog("activity onDestroy complete");
     }
 
     @Override
@@ -1081,6 +1083,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     protected void onStop() {
+        primeSessionLog("activity onStop");
         super.onStop();
 
         SpinnerDialog.closeDialogs(this);
@@ -2229,7 +2232,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public void stageComplete(String stage) {
     }
 
+    private void primeSessionLog(String message) {
+        if (prefConfig != null && prefConfig.primeSessionDiagnostics) {
+            LimeLog.info("Prime Lab E04 session[" + Integer.toHexString(System.identityHashCode(this)) + "] pid=" + android.os.Process.myPid() + " " + message);
+        }
+    }
+
     private void stopConnection() {
+        primeSessionLog("stop requested connecting=" + connecting + " connected=" + connected);
         if (connecting || connected) {
             connecting = connected = false;
             updatePipAutoEnter();
@@ -2246,7 +2256,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // during the process of stopping this one.
             new Thread() {
                 public void run() {
+                    primeSessionLog("connection stop begin");
+                    long labStopStart = android.os.SystemClock.elapsedRealtime();
                     conn.stop();
+                    primeSessionLog("connection stop complete ms=" + (android.os.SystemClock.elapsedRealtime() - labStopStart));
                 }
             }.start();
         }
@@ -2519,7 +2532,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             UiHelper.notifyStreamConnecting(Game.this);
 
             decoderRenderer.setRenderTarget(holder);
-            conn.start(new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx),
+            primeSessionLog("connection start diagnostics=" + prefConfig.primeSessionDiagnostics + " bypassAudio=" + prefConfig.primeBypassAudio + " standardAudio=" + prefConfig.primeStandardAudio + " clearSurfaceRate=" + prefConfig.primeClearSurfaceRate);
+            conn.start(new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx,
+                    prefConfig.primeSessionDiagnostics, prefConfig.primeBypassAudio, prefConfig.primeStandardAudio),
                     decoderRenderer, Game.this);
         }
     }
@@ -2545,7 +2560,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             desiredFrameRate = desiredRefreshRate;
         }
 
-        if (prefConfig.primeSurface120 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (prefConfig.primeClearSurfaceRate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            desiredFrameRate = 0.0f;
+            LimeLog.info("Prime Lab E04: clearing surface frame-rate preference");
+        } else if (prefConfig.primeSurface120 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             desiredFrameRate = 120.0f;
         }
         LimeLog.info("Prime Lab E02: surface frame-rate request=" + desiredFrameRate +
