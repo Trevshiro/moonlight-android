@@ -55,6 +55,25 @@
             android:defaultValue="false" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="Prime Lab — Session Diagnostics (E04)"
+        android:key="category_prime_lab_session">
+        <CheckBoxPreference
+            android:key="prime_session_diagnostics"
+            android:title="E04-A: Audio and resource diagnostics"
+            android:summary="Log aggregated audio write timing, queue depth, underruns, decoder timestamps and session cleanup. No playback override."
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_bypass_audio"
+            android:title="E04-B: Bypass local audio output"
+            android:summary="Silent test: keep receiving and decoding audio but do not create an AudioTrack. Tests whether the local audio path contributes to stutter."
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="prime_standard_audio"
+            android:title="E04-C: Standard audio mode"
+            android:summary="Skip low-latency AudioTrack configurations; may increase audio delay. Ignored when E04-B is enabled."
+            android:defaultValue="false" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/category_basic_settings"
         android:key="category_basic_settings">
         <ListPreference
